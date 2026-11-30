@@ -15,5 +15,6 @@ AppendResult append(const scale::Record &record, const scale::Profile &profile);
 DeleteResult hide(uint32_t id);
 bool latest(scale::Record &record, scale::BodyComposition &body);
 String page(uint32_t before);
+bool nextForHealth(uint32_t after, uint32_t &id, scale::Record &record);
 
 }  // namespace history

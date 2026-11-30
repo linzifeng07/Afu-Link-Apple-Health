@@ -213,8 +213,48 @@ haForm.onsubmit = async (event) => {
   }
 };
 loadHaConfig();
+const healthPanel = byId("healthPanel");
+const healthStatus = byId("healthStatus");
+const healthReview = byId("healthReview");
+byId("healthClaimUrl").value = location.origin + "/api/health/claim";
+byId("healthAckUrl").value = location.origin + "/api/health/ack";
+let healthLoading = false;
+async function loadHealthStatus() {
+  if (healthLoading) return;
+  healthLoading = true;
+  try {
+    const response = await fetch("/api/health/status", {cache:"no-store"});
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    healthReview.hidden = !data.needsReview;
+    healthStatus.textContent = data.needsReview
+      ? "上次同步未确认。请先在 iPhone 健康中核对，再选择处理方式。"
+      : data.inProgress
+      ? "正在等待 iPhone 确认。若运行意外中断，两分钟后可以核对处理。"
+      : data.hasSynced
+      ? "同步确认正常。新增称重将在快捷指令下次运行时处理。"
+      : "已准备好。请先配置快捷指令并授权体重写入。";
+  } catch { healthStatus.textContent = "暂时无法读取同步状态。"; }
+  finally { healthLoading = false; }
+}
+healthPanel.addEventListener("toggle", () => { if (healthPanel.open) loadHealthStatus(); });
+healthReview.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-health-action]");
+  if (!button) return;
+  const buttons = [...healthReview.querySelectorAll("button")];
+  buttons.forEach((item) => { item.disabled = true; });
+  try {
+    const response = await fetch("/api/health/review", {
+      method:"POST",body:new URLSearchParams({action:button.dataset.healthAction})
+    });
+    if (!response.ok) throw Error();
+    await loadHealthStatus();
+  } catch { healthStatus.textContent = "操作未确认，请检查设备连接后重试。"; }
+  finally { buttons.forEach((item) => { item.disabled = false; }); }
+});
 refresh();
 setInterval(() => {
   if (!before && !document.hidden && !bodyDialog.open) refresh();
   if (!document.hidden && haForm.closest("details").open) loadHaConfig();
+  if (!document.hidden && healthPanel.open) loadHealthStatus();
 }, 3500);

@@ -1,0 +1,6 @@
+* text=auto
+*.plist text eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.shortcut binary
+*.png binary

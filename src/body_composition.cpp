@@ -1,4 +1,5 @@
 #include "body_composition.h"
+#include "b1_protocol.h"
 
 #include <algorithm>
 
@@ -20,6 +21,9 @@ BodyMetric metric(double percent, double mass) {
 }  // namespace
 
 BodyComposition estimateBodyComposition(const Record &record, const Profile &profile) {
+  // B1 has a different vendor algorithm. Retain its measured weight/resistance
+  // without applying the unrelated Welland composition formula.
+  if (record.algorithm == b1::kAlgorithm) return {};
   if (!profile.valid() || !record.centiKg) return {};
 
   // Coefficients and display precision from smart-body-scale-IOS (BodyAlgorithm, BodyMeasurement).

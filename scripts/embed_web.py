@@ -12,6 +12,8 @@ assets = (
     ("styles.css", "kStyles"),
     ("app.js", "kScript"),
     ("scale.png", "kScaleIcon"),
+    ("afu-health.shortcut", "kHealthShortcut"),
+    ("afu-health-location.shortcut", "kHealthLocationShortcut"),
 )
 
 lines = [

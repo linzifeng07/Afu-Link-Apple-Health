@@ -1,3 +1,11 @@
 .pio/
 
 src/secrets.h
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+private/
+backups/
+*.log

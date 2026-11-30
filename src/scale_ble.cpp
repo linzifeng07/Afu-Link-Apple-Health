@@ -9,6 +9,7 @@
 
 #include "history.h"
 #include "ha_http.h"
+#include "b1_receiver.h"
 
 namespace scale {
 namespace {
@@ -24,6 +25,10 @@ constexpr size_t kHistoryQueueLength = 256;  // A D8 batch can report 255 remain
 enum class State { Starting, Scanning, Connecting, Receiving, Error };
 std::atomic<State> state{State::Starting};
 std::atomic<uint32_t> storedProfile{0};
+std::atomic<uint32_t> scanCycles{0}, scanFailures{0}, advertisementsSeen{0};
+std::atomic<uint32_t> namedMatches{0}, protocolMatches{0}, candidatesSeen{0};
+std::atomic<uint32_t> connectionAttempts{0}, connectionSuccesses{0}, subscriptions{0}, notifications{0};
+std::atomic<const char *> lastIssue{"none"};
 QueueHandle_t frames = nullptr;
 QueueHandle_t historyFrames = nullptr;
 std::atomic<bool> historyOverflow{false};
@@ -45,26 +50,43 @@ uint32_t pack(const Profile &profile) {
 class Finder : public BLEAdvertisedDeviceCallbacks {
  public:
   void onResult(BLEAdvertisedDevice device) override {
-    if (!device.isConnectable() || !device.getName().startsWith("AFU-WL") || device.getRSSI() <= rssi) return;
+    ++advertisementsSeen;
+    const bool isB1 = device.getName().startsWith("AFU-BH-TZ-B1");
+    const bool named = isB1 || device.getName().startsWith("AFU-WL");
+    if (named) ++namedMatches;
+
+    if (isB1) {
+      if (device.isAdvertisingService(BLEUUID(static_cast<uint16_t>(0xfc50)))) ++protocolMatches;
+      if (!device.isConnectable() || device.getRSSI() <= rssi) return;
+      ++candidatesSeen;
+      address = device.getAddress(); rssi = device.getRSSI(); b1 = true;
+      return;
+    }
 
     const String manufacturer = device.getManufacturerData();
     const bool wellandManufacturer = manufacturer.length() >= 2 && uint8_t(manufacturer[0]) == 0xac;
-    if (wellandManufacturer && uint8_t(manufacturer[1]) != 0x27) return;
-    bool match = wellandManufacturer;
+    bool match = wellandManufacturer && uint8_t(manufacturer[1]) == 0x27;
     for (int i = 0; !match && i < device.getServiceDataUUIDCount(); ++i) {
       match = device.getServiceDataUUID(i) == BLEUUID(static_cast<uint16_t>(0x27ac));
     }
     if (!match && !device.isAdvertisingService(kService)) return;
+    ++protocolMatches;
+    if (wellandManufacturer && uint8_t(manufacturer[1]) != 0x27) return;
+    if (!device.isConnectable() || !named || device.getRSSI() <= rssi) return;
+    ++candidatesSeen;
 
     address = device.getAddress();
     rssi = device.getRSSI();
+    b1 = false;
   }
 
   BLEAddress address;
   int rssi = -128;
+  bool b1 = false;
 };
 
 void onFrame(BLERemoteCharacteristic *, uint8_t *data, size_t size, bool) {
+  ++notifications;
   const Frame frame = decode(data, size);
   if (frame.type == FrameType::History) {
     if (xQueueSend(historyFrames, &frame, 0) != pdPASS) historyOverflow = true;
@@ -121,10 +143,13 @@ void readSession(BLEClient &client, Capture &capture) {
   client.getServices();
   auto *service = client.getService(kService);
   if (!service) service = client.getService(BLEUUID(kService).to128());
-  if (!service) return;
+  if (!service) { lastIssue = "service_missing"; return; }
   auto *notify = service->getCharacteristic(kNotify);
   if (!notify) notify = service->getCharacteristic(BLEUUID(kNotify).to128());
-  if (!notify || !notify->canNotify() || !notify->subscribe(true, onFrame)) return;
+  if (!notify || !notify->canNotify()) { lastIssue = "notify_missing"; return; }
+  if (!notify->subscribe(true, onFrame)) { lastIssue = "subscribe_failed"; return; }
+  ++subscriptions;
+  lastIssue = "none";
   setState(State::Receiving);
   Serial.println("Scale: subscribed to FFB2");
 
@@ -186,7 +211,12 @@ void readSession(BLEClient &client, Capture &capture) {
 }
 
 void receiver(void *) {
-  BLEDevice::init("");
+  if (!BLEDevice::init("")) {
+    lastIssue = "bluetooth_init_failed";
+    setState(State::Error);
+    vTaskDelete(nullptr);
+    return;
+  }
   auto *client = BLEDevice::createClient();
   if (!client) {
     setState(State::Error);
@@ -205,17 +235,27 @@ void receiver(void *) {
   for (;;) {
     setState(State::Scanning);
     finder.rssi = -128;
-    scan->start(2, false);
+    if (!scan->start(2, false)) ++scanFailures;
+    ++scanCycles;
     scan->clearResults();
     if (finder.rssi != -128) {
       setState(State::Connecting);
+      ++connectionAttempts;
       if (client->connect(finder.address)) {
+        ++connectionSuccesses;
         if (finder.address != activeScale) {
           activeScale = finder.address;
           capture = {};
         }
-        readSession(*client, capture);
+        if (finder.b1) {
+          const bool okay = b1::receive(*client, [] { ++subscriptions; setState(State::Receiving); });
+          lastIssue = okay ? "none" : "b1_session_failed";
+        } else {
+          readSession(*client, capture);
+        }
         if (client->isConnected()) client->disconnect();
+      } else {
+        lastIssue = "connect_failed";
       }
       setState(State::Scanning);
     }
@@ -271,6 +311,27 @@ const char *receiverStatus() {
     case State::Error: return "error";
   }
   return "error";
+}
+
+String receiverDiagnostics() {
+  char json[600];
+  snprintf(json, sizeof(json),
+      "{\"state\":\"%s\",\"uptimeSeconds\":%lu,\"scanCycles\":%lu,\"scanFailures\":%lu,"
+      "\"advertisements\":%lu,\"nameMatches\":%lu,\"protocolMatches\":%lu,\"candidates\":%lu,"
+      "\"connectionAttempts\":%lu,\"connectionSuccesses\":%lu,\"subscriptions\":%lu,"
+      "\"notifications\":%lu,\"lastIssue\":\"%s\"}",
+      receiverStatus(), static_cast<unsigned long>(millis() / 1000),
+      static_cast<unsigned long>(scanCycles.load()), static_cast<unsigned long>(scanFailures.load()),
+      static_cast<unsigned long>(advertisementsSeen.load()), static_cast<unsigned long>(namedMatches.load()),
+      static_cast<unsigned long>(protocolMatches.load()), static_cast<unsigned long>(candidatesSeen.load()),
+      static_cast<unsigned long>(connectionAttempts.load()), static_cast<unsigned long>(connectionSuccesses.load()),
+      static_cast<unsigned long>(subscriptions.load()), static_cast<unsigned long>(notifications.load()), lastIssue.load());
+  String result(json);
+  result.remove(result.length() - 1);
+  result += F(",\"b1\":");
+  result += b1::diagnostics();
+  result += '}';
+  return result;
 }
 
 }  // namespace scale

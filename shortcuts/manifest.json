@@ -1,0 +1,20 @@
+[
+  {
+    "source": "shortcuts/Afu-Link-Health-v2.unsigned.plist",
+    "signed_file": "web/afu-health.shortcut",
+    "source_sha256": "da26ecf987b3c519c73e5b025fa8f7f94e834167e1d89bac321076ffb664d622",
+    "signed_sha256": "ed1603acd9f4218702d9b72016c57e952eaaea673adb0e518a3dc8ad4a75c12e",
+    "signing_service": "https://sign.shortcuty.app",
+    "signing_mode": "anyone",
+    "personal_configuration_included": false
+  },
+  {
+    "source": "shortcuts/Afu-Link-Health-Location.unsigned.plist",
+    "signed_file": "web/afu-health-location.shortcut",
+    "source_sha256": "d3e283cbfdc623cc1f6e96150ee7159efad5253ef99b85d6a14185a6f831fdf2",
+    "signed_sha256": "c571acdc731e775b3ee2b6d5d4e220bbfcdae011b01c00c6721115da84e8fcdd",
+    "signing_service": "https://sign.shortcuty.app",
+    "signing_mode": "anyone",
+    "personal_configuration_included": false
+  }
+]

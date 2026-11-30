@@ -32,6 +32,8 @@ form{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-top:12px}label{
 .ha-form input[type=url],.ha-form input[type=password]{width:100%;max-width:100%}
 .ha-form button{justify-self:start}
 input,select{padding:7px;border:1px solid #a8c4b4;border-radius:8px;background:white;font:inherit;max-width:135px}
+.health-url{max-width:100%;width:100%;margin-bottom:12px}.health-steps{padding-left:22px;line-height:1.7;font-size:14px}.health-steps li{margin-bottom:10px}#healthReview[hidden]{display:none}
+.shortcut-download{display:inline-block;background:#183c31;color:white;border-radius:8px;padding:10px 16px;text-decoration:none;font-weight:600}
 dialog{width:min(540px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;border:1px solid #dce8e0;border-radius:15px;padding:20px;color:inherit}
 dialog::backdrop{background:#0c2e2599}
 dialog form{margin:0}.metric-source{font-size:14px;color:#52695e}

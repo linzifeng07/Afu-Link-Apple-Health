@@ -8,6 +8,7 @@
 
 #include "history.h"
 #include "ha_http.h"
+#include "health_sync.h"
 #include "scale_ble.h"
 #include "web_assets.h"
 
@@ -159,11 +160,23 @@ void setup() {
   Serial.println(history::begin() ? "Scale: storage ready" : "Scale: storage unavailable");
   Serial.println(ha_http::begin() ? "HA: REST queue ready" : "HA: REST queue unavailable");
   scale::beginReceiver();
+  health_sync::begin();
+  health_sync::routes(web);
 
   web.on("/", HTTP_GET, [] { sendWebAsset("text/html; charset=utf-8", web_assets::kIndex); });
   web.on("/styles.css", HTTP_GET, [] { sendWebAsset("text/css; charset=utf-8", web_assets::kStyles); });
   web.on("/app.js", HTTP_GET, [] { sendWebAsset("text/javascript; charset=utf-8", web_assets::kScript); });
   web.on("/scale.png", HTTP_GET, [] { sendWebAsset("image/png", web_assets::kScaleIcon); });
+  const auto sendHealthShortcut = [] {
+    web.sendHeader("Content-Disposition", "attachment; filename=\"Afu-Link-Health-v2.shortcut\"");
+    sendWebAsset("application/x-apple-shortcut", web_assets::kHealthShortcut);
+  };
+  web.on("/afu-health.shortcut", HTTP_GET, sendHealthShortcut);
+  web.on("/afu-health-v2.shortcut", HTTP_GET, sendHealthShortcut);
+  web.on("/afu-health-location.shortcut", HTTP_GET, [] {
+    web.sendHeader("Content-Disposition", "attachment; filename=\"Afu-Link-Health-Location.shortcut\"");
+    sendWebAsset("application/x-apple-shortcut", web_assets::kHealthLocationShortcut);
+  });
   web.on("/api/measurements", HTTP_GET, [] {
     String json = history::page(readNumber("before", 999999));
     json.remove(json.length() - 1);
@@ -176,6 +189,10 @@ void setup() {
     web.send(200, "application/json", json);
   });
   web.on("/api/profile", HTTP_GET, sendProfile);
+  web.on("/api/diagnostics", HTTP_GET, [] {
+    web.sendHeader("Cache-Control", "no-store");
+    web.send(200, "application/json", scale::receiverDiagnostics());
+  });
   web.on("/api/measurements", HTTP_DELETE, deleteMeasurement);
   web.on("/api/profile", HTTP_POST, receiveProfile);
   web.on("/api/ha", HTTP_GET, sendHaConfig);
@@ -198,9 +215,11 @@ void loop() {
       configTime(0, 0, "ntp.aliyun.com", "time.cloudflare.com");
       web.begin();
       ArduinoOTA.begin();
+      Serial.printf("WiFi: connected; Web UI http://%s/\n", WiFi.localIP().toString().c_str());
     } else {
       ArduinoOTA.end();
       web.stop();
+      Serial.println("WiFi: disconnected; reconnecting");
     }
     servicesRunning = connected;
   }

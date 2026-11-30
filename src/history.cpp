@@ -368,4 +368,21 @@ String page(uint32_t before) {
   return json;
 }
 
+bool nextForHealth(uint32_t after, uint32_t &id, scale::Record &record) {
+  if (!opened) return false;
+  Lock lock;
+  const MeasurementFiles files;
+  bool found = false;
+  const auto result = files.scan([&](uint32_t candidateId, const scale::Record &candidate) {
+    if (candidateId > after && !isDeleted(candidateId) && candidate.time >= scale::kClockReady &&
+        candidate.grams && candidate.centiKg && (!found || candidateId < id)) {
+      id = candidateId;
+      record = candidate;
+      found = true;
+    }
+    return false;
+  });
+  return found && result == ScanResult::Complete;
+}
+
 }  // namespace history

@@ -29,7 +29,7 @@
 </section>
 <details class="card">
   <summary>体脂秤资料</summary>
-  <p class="message">填写身高、年龄和性别后，C3 会为后续称重估算体脂等指标。资料未填齐时只保存称重数据。</p>
+  <p class="message">资料用于体脂秤通信。薄荷 B1 当前保存体重、称重时间和阻抗；沃莱机型继续使用原有体成分估算。</p>
   <form id="profile">
     <label>身高 (cm)<input name="height" type="number" required min="80" max="230"></label>
     <label>年龄<input name="age" type="number" required min="5" max="120"></label>
@@ -37,6 +37,39 @@
     <button type="submit">保存资料</button>
   </form>
   <p class="message" id="profileMessage" role="status"></p>
+</details>
+<details class="card" id="healthPanel">
+  <summary>苹果健康同步</summary>
+  <p class="message">在 iPhone 上一次性配置快捷指令并授权体重写入，之后可按时间自动运行。使用原始称重时间；锁屏运行需在你的手机上验证。</p>
+  <p><a class="shortcut-download" href="/afu-health-v2.shortcut">下载完整快捷指令 v2</a></p>
+  <p><a class="shortcut-download" href="/afu-health-location.shortcut">下载指定地点同步版</a></p>
+  <p class="message">定点版：添加时选择地点，只在该地点周围 200 米内同步。在 iPhone「快捷指令 → 自动化」设置「特定时间 → 21:00 → 每天」，选此快捷指令并设为立即运行。每天 21:00 检查一次位置，范围外跳过当次同步。首次运行需授权定位、连接设备和写入健康；iPhone 需能访问本设备，锁屏运行须实测。</p>
+  <p class="message">在 iPhone 下载后，用快捷指令打开并添加。首次手动运行，允许连接开发板并写入健康。每次最多同步 5 条记录；没有新记录时直接结束。</p>
+  <p class="message" id="healthStatus" role="status">正在读取状态…</p>
+  <div class="buttons" id="healthReview" hidden>
+    <button type="button" data-health-action="confirmed">已写入健康，确认完成</button>
+    <button type="button" data-health-action="retry">未写入健康，允许重试</button>
+  </div>
+  <details>
+    <summary>首次配置快捷指令</summary>
+    <p class="message">新建“阿福同步健康”。下面是设备地址和动作顺序；首次先手动运行一次，再设置定时自动化。</p>
+    <label>领取一条待同步记录（POST）<input class="health-url" id="healthClaimUrl" readonly aria-label="领取记录地址"></label>
+    <label>确认写入成功（POST）<input class="health-url" id="healthAckUrl" readonly aria-label="同步确认地址"></label>
+    <ol class="health-steps">
+      <li>添加“获取 URL 内容”，使用上方领取地址，展开选项，将方法设为 POST。</li>
+      <li>添加“设定变量”，命名为“记录”，值用上一步的结果。</li>
+      <li>添加“获取字典值”，从“记录”读取键 <code>ready</code>。</li>
+      <li>添加“如果”，条件是这个值为真。以下动作放在“如果”内部。</li>
+      <li>从变量“记录”获取字典值 <code>weight</code>，把输出变量命名为“体重”。</li>
+      <li>从变量“记录”获取字典值 <code>date</code>，接着添加“从输入中获取日期”，把结果命名为“称重时间”。</li>
+      <li>添加“记录健康样本”，类型选“体重”，数值选“体重”变量，单位为 kg，日期选“称重时间”。</li>
+      <li>从变量“记录”获取字典值 <code>ticket</code>。</li>
+      <li>添加“获取 URL 内容”，使用上方确认地址，方法 POST，请求正文选“表单”，增加文本字段 <code>ticket</code>，值选上一步结果。</li>
+      <li>保留“结束如果”。没有待同步记录时会直接结束。多条历史可再次运行；确认成功的记录不会再被领取。</li>
+    </ol>
+    <p class="message">运行顺序必须是“写入健康 → 发送确认”。若运行意外中断，设备会暂缓重试；两分钟后先在健康 App 核对，再使用上方按钮处理，避免重复写入。</p>
+    <p class="message">手动验证后，在快捷指令中添加“特定时间”自动化并设置直接运行；按系统提供的选项开启“允许锁定时运行”。用两分钟后的时间做一次锁屏测试，解锁后核对健康记录。</p>
+  </details>
 </details>
 <details class="card">
   <summary>Home Assistant 接入</summary>
