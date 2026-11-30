@@ -1,12 +1,16 @@
 name: PlatformIO build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
   pull_request:
     branches:
       - main
+
+permissions:
+  contents: read
 
 concurrency:
   group: platformio-${{ github.event.pull_request.number || github.ref }}
